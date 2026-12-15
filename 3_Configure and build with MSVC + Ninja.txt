@@ -1,0 +1,70 @@
+﻿2026-12-15T02:55:02.8460592Z ##[group]Run set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+2026-12-15T02:55:02.8461307Z [36;1mset "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"[0m
+2026-12-15T02:55:02.8461656Z [36;1mif not exist "%VSWHERE%" ([0m
+2026-12-15T02:55:02.8461875Z [36;1m  echo vswhere.exe not found[0m
+2026-12-15T02:55:02.8462101Z [36;1m  exit /b 1[0m
+2026-12-15T02:55:02.8462256Z [36;1m)[0m
+2026-12-15T02:55:02.8462805Z [36;1mfor /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%i"[0m
+2026-12-15T02:55:02.8463395Z [36;1mif not defined VS_PATH ([0m
+2026-12-15T02:55:02.8464317Z [36;1m  echo No Visual Studio installation with MSVC x64 toolset found[0m
+2026-12-15T02:55:02.8464594Z [36;1m  exit /b 1[0m
+2026-12-15T02:55:02.8464751Z [36;1m)[0m
+2026-12-15T02:55:02.8464921Z [36;1mecho Using Visual Studio at %VS_PATH%[0m
+2026-12-15T02:55:02.8465458Z [36;1mset "PATH=%VS_PATH%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%VS_PATH%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%PATH%"[0m
+2026-12-15T02:55:02.8465974Z [36;1mcall "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat"[0m
+2026-12-15T02:55:02.8466220Z [36;1mif errorlevel 1 exit /b 1[0m
+2026-12-15T02:55:02.8466423Z [36;1mwhere ninja >nul 2>nul[0m
+2026-12-15T02:55:02.8466615Z [36;1mif errorlevel 1 ([0m
+2026-12-15T02:55:02.8466894Z [36;1m  cmake -S . -B build -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release[0m
+2026-12-15T02:55:02.8467193Z [36;1m) else ([0m
+2026-12-15T02:55:02.8467403Z [36;1m  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release[0m
+2026-12-15T02:55:02.8467655Z [36;1m)[0m
+2026-12-15T02:55:02.8467812Z [36;1mif errorlevel 1 exit /b 1[0m
+2026-12-15T02:55:02.8468010Z [36;1mcmake --build build[0m
+2026-12-15T02:55:02.8468240Z [36;1mif errorlevel 1 exit /b 1[0m
+2026-12-15T02:55:02.8498266Z shell: C:\Windows\system32\cmd.EXE /D /E:ON /V:OFF /S /C "CALL "{0}""
+2026-12-15T02:55:02.8498585Z env:
+2026-12-15T02:55:02.8498770Z   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+2026-12-15T02:55:02.8498988Z ##[endgroup]
+2026-12-15T02:55:03.1781023Z Using Visual Studio at C:\Program Files\Microsoft Visual Studio\18\Enterprise
+2026-12-15T02:55:03.3631817Z **********************************************************************
+2026-12-15T02:55:03.3632670Z ** Visual Studio 2026 Developer Command Prompt v18.12.1
+2026-12-15T02:55:03.3633112Z ** Copyright (c) 2026 Microsoft Corporation
+2026-12-15T02:55:03.3633494Z **********************************************************************
+2026-12-15T02:55:04.9735467Z [vcvarsall.bat] Environment initialized for: 'x64'
+2026-12-15T02:55:15.9740609Z -- The CXX compiler identification is MSVC 19.52.37029.0
+2026-12-15T02:55:16.1794767Z -- Detecting CXX compiler ABI info
+2026-12-15T02:55:21.6700657Z -- Detecting CXX compiler ABI info - done
+2026-12-15T02:55:21.6953609Z -- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/cl.exe - skipped
+2026-12-15T02:55:21.6999211Z -- Detecting CXX compile features
+2026-12-15T02:55:21.7095558Z -- Detecting CXX compile features - done
+2026-12-15T02:55:23.1832669Z -- Using the multi-header code from D:/a/AndroidBuild/AndroidBuild/build/_deps/nlohmann_json-src/include/
+2026-12-15T02:55:23.2369430Z -- Configuring done (14.2s)
+2026-12-15T02:55:23.2634158Z -- Generating done (0.0s)
+2026-12-15T02:55:23.2644315Z -- Build files have been written to: D:/a/AndroidBuild/AndroidBuild/build
+2026-12-15T02:55:27.2461660Z [1/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\main.cpp.obj
+2026-12-15T02:55:27.4171548Z [2/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\Theme.cpp.obj
+2026-12-15T02:55:27.5035159Z [3/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\Utils.cpp.obj
+2026-12-15T02:55:27.5729612Z [4/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\WindowEnumerator.cpp.obj
+2026-12-15T02:55:27.9281314Z [5/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\WindowStateManager.cpp.obj
+2026-12-15T02:55:28.7291931Z [6/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\Controls\FlatButton.cpp.obj
+2026-12-15T02:55:28.8952932Z [7/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\Controls\WindowListView.cpp.obj
+2026-12-15T02:55:28.8954021Z FAILED: [code=2] CMakeFiles/WindowOpacity.dir/src/Controls/WindowListView.cpp.obj 
+2026-12-15T02:55:28.8957539Z C:\PROGRA~1\MICROS~2\18\ENTERP~1\VC\Tools\MSVC\1452~1.370\bin\Hostx64\x64\cl.exe  /nologo /TP -DNOMINMAX -DUNICODE -DWIN32_LEAN_AND_MEAN -DWINVER=0x0A00 -D_UNICODE -D_WIN32_WINNT=0x0A00 -ID:\a\AndroidBuild\AndroidBuild\src -ID:\a\AndroidBuild\AndroidBuild -ID:\a\AndroidBuild\AndroidBuild\build\_deps\nlohmann_json-src\include /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD /W4 /utf-8 /permissive- /EHsc /MP /showIncludes /FoCMakeFiles\WindowOpacity.dir\src\Controls\WindowListView.cpp.obj /FdCMakeFiles\WindowOpacity.dir\ /FS -c D:\a\AndroidBuild\AndroidBuild\src\Controls\WindowListView.cpp
+2026-12-15T02:55:28.8961383Z D:\a\AndroidBuild\AndroidBuild\src\Controls\WindowListView.cpp(190): error C2039: 'startTime': is not a member of 'ScannedWindow'
+2026-12-15T02:55:28.8971091Z D:\a\AndroidBuild\AndroidBuild\src\WindowEnumerator.h(8): note: see declaration of 'ScannedWindow'
+2026-12-15T02:55:28.8976818Z D:\a\AndroidBuild\AndroidBuild\src\Controls\WindowListView.cpp(190): error C2660: 'WindowStateManager::IsModified': function does not take 2 arguments
+2026-12-15T02:55:28.8978332Z D:\a\AndroidBuild\AndroidBuild\src\WindowStateManager.h(42): note: see declaration of 'WindowStateManager::IsModified'
+2026-12-15T02:55:28.8979635Z D:\a\AndroidBuild\AndroidBuild\src\Controls\WindowListView.cpp(190): note: while trying to match the argument list '(const HWND, const DWORD)'
+2026-12-15T02:55:28.8980922Z D:\a\AndroidBuild\AndroidBuild\src\Controls\WindowListView.cpp(193): error C2039: 'startTime': is not a member of 'ScannedWindow'
+2026-12-15T02:55:28.8982065Z D:\a\AndroidBuild\AndroidBuild\src\WindowEnumerator.h(8): note: see declaration of 'ScannedWindow'
+2026-12-15T02:55:28.8983342Z D:\a\AndroidBuild\AndroidBuild\src\Controls\WindowListView.cpp(193): error C2660: 'WindowStateManager::GetAppliedPercent': function does not take 2 arguments
+2026-12-15T02:55:28.8984778Z D:\a\AndroidBuild\AndroidBuild\src\WindowStateManager.h(43): note: see declaration of 'WindowStateManager::GetAppliedPercent'
+2026-12-15T02:55:28.8986104Z D:\a\AndroidBuild\AndroidBuild\src\Controls\WindowListView.cpp(193): note: while trying to match the argument list '(const HWND, const DWORD)'
+2026-12-15T02:55:28.9008997Z [8/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\Controls\WindowRow.cpp.obj
+2026-12-15T02:55:29.1794621Z [9/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\SettingsDialog.cpp.obj
+2026-12-15T02:55:29.2767559Z [10/13] Building RC object CMakeFiles\WindowOpacity.dir\resources.rc.res
+2026-12-15T02:55:29.4827311Z [11/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\MainWindow.cpp.obj
+2026-12-15T02:55:31.5968847Z [12/13] Building CXX object CMakeFiles\WindowOpacity.dir\src\ConfigManager.cpp.obj
+2026-12-15T02:55:31.5973842Z ninja: build stopped: subcommand failed.
+2026-12-15T02:55:31.6060638Z ##[error]Process completed with exit code 1.

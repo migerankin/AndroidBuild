@@ -187,10 +187,10 @@ bool WindowListView::UpdateRowFromScan(WindowRow* row, const ScannedWindow& s,
     setBool(d.originallyLayered, risk.originallyLayered);
     setBool(d.layeredRisk, risk.lossyRestore);
 
-    const bool modified = manager.IsModified(s.hwnd, s.pid, s.startTime);
+    const bool modified = manager.IsModified(s.hwnd, s.pid, s.processStartTime);
     setBool(d.modified, modified);
     if (modified) {
-        const int applied = manager.GetAppliedPercent(s.hwnd, s.pid, s.startTime);
+        const int applied = manager.GetAppliedPercent(s.hwnd, s.pid, s.processStartTime);
         if (applied >= 0 && applied != d.percent) {
             d.percent = applied;
             changed = true;
