@@ -21,6 +21,9 @@ struct ScannedWindow {
     bool isShellWindow = false;
     bool isElevated = false;
     bool hasLayeredStyle = false;
+    bool isToolWindow = false;
+    bool hasOwner = false;
+    bool isAppWindow = false;
 
     std::wstring IdentityKey() const;
 };

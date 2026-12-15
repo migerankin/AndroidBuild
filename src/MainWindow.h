@@ -9,11 +9,15 @@
 #include "Controls/FlatButton.h"
 #include "Controls/WindowListView.h"
 #include "Controls/WindowRow.h"
+#include "OpacityController.h"
+#include "OpacityPopup.h"
+#include "TaskbarAppResolver.h"
+#include "TaskbarMonitor.h"
 #include "WindowStateManager.h"
 
-class MainWindow : public RowListener {
+class MainWindow : public RowListener, public PopupListener {
 public:
-    MainWindow(ConfigManager& config, WindowStateManager& state);
+    MainWindow(ConfigManager& config, WindowStateManager& state, OpacityController& controller);
     ~MainWindow() override;
 
     MainWindow(const MainWindow&) = delete;
@@ -26,6 +30,9 @@ public:
 
     void OnRowOpacityChanged(WindowRow* row, int percent) override;
     void OnRowRestoreRequested(WindowRow* row) override;
+
+    void OnPopupTargetChanged(HWND hwnd, DWORD pid, uint64_t startTime) override;
+    void OnPopupConfigChanged() override;
 
 private:
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
@@ -52,12 +59,19 @@ private:
     void HandleTrayMessage(LPARAM lParam);
     void HandleTrayCommand(UINT command);
 
+    // Taskbar quick control
+    void HandleTaskbarRightClick();
+    void ResolveTaskbarPopup();
+    void HandleGlobalMouseDown();
+    bool FindNearbyTaskbarMenu(POINT clickPoint, RECT& menuRect) const;
+    static WindowTarget TargetFromRowData(const RowData& data);
+
     HWND CreateStatic(int id, const std::wstring& text, DWORD style);
-    SavedWindowConfig MakeSavedConfig(const RowData& data) const;
     int Scale(int value) const;
 
     ConfigManager& config_;
     WindowStateManager& state_;
+    OpacityController& controller_;
     HINSTANCE instance_ = nullptr;
     HWND hwnd_ = nullptr;
     int dpi_ = 96;
@@ -92,4 +106,12 @@ private:
     UINT_PTR scanTimer_ = 0;
     UINT_PTR saveTimer_ = 0;
     bool exiting_ = false;
+    bool settingsOpen_ = false;
+
+    TaskbarMonitor taskbarMonitor_;
+    TaskbarAppResolver taskbarResolver_;
+    OpacityPopup* popup_ = nullptr;
+    TaskbarClickInfo pendingTaskbarClick_{};
+    TaskbarHitInfo pendingTaskbarHit_{};
+    UINT_PTR taskbarResolveTimer_ = 0;
 };

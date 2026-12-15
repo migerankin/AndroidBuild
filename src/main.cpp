@@ -1,8 +1,10 @@
 #include <windows.h>
 #include <commctrl.h>
+#include <objbase.h>
 
 #include "ConfigManager.h"
 #include "MainWindow.h"
+#include "OpacityController.h"
 #include "WindowStateManager.h"
 
 int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, PWSTR /*lpCmdLine*/, int nCmdShow) {
@@ -11,32 +13,39 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, PWSTR /*
     icc.dwICC = ICC_BAR_CLASSES | ICC_STANDARD_CLASSES | ICC_LISTVIEW_CLASSES;
     InitCommonControlsEx(&icc);
 
-    ConfigManager config;
-    config.Load();
+    const HRESULT comHr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const bool comInitialized = SUCCEEDED(comHr);
 
-    WindowStateManager state;
-    MainWindow window(config, state);
-    if (!window.Create(hInstance, nCmdShow)) {
-        return 1;
+    int exitCode = 1;
+    {
+        ConfigManager config;
+        config.Load();
+
+        WindowStateManager state;
+        OpacityController controller(config, state);
+        MainWindow window(config, state, controller);
+        if (window.Create(hInstance, nCmdShow)) {
+            MSG msg{};
+            exitCode = 0;
+            for (;;) {
+                const BOOL result = GetMessageW(&msg, nullptr, 0, 0);
+                if (result == 0) {
+                    exitCode = static_cast<int>(msg.wParam);
+                    break;
+                }
+                if (result < 0) {
+                    exitCode = 1;
+                    break;
+                }
+                if (window.PreTranslate(msg)) {
+                    continue;
+                }
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
     }
 
-    MSG msg{};
-    int exitCode = 0;
-    for (;;) {
-        const BOOL result = GetMessageW(&msg, nullptr, 0, 0);
-        if (result == 0) {
-            exitCode = static_cast<int>(msg.wParam);
-            break;
-        }
-        if (result < 0) {
-            exitCode = 1;
-            break;
-        }
-        if (window.PreTranslate(msg)) {
-            continue;
-        }
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-    }
+    if (comInitialized) CoUninitialize();
     return exitCode;
 }

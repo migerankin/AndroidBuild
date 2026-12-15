@@ -22,6 +22,7 @@ public:
 
     HWND Hwnd() const { return hwnd_; }
     void SetText(const std::wstring& text);
+    void SetStyle(ButtonStyle style);
     void SetEnabled(bool enabled);
     void SetFont(HFONT font);
     void SetBackground(COLORREF color);

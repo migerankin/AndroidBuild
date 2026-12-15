@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "OpacityPopup.h"
 #include "Resource.h"
 #include "SettingsDialog.h"
 #include "Theme.h"
@@ -20,7 +21,39 @@ namespace {
 
 constexpr UINT_PTR kTimerScan = 1;
 constexpr UINT_PTR kTimerSave = 2;
+constexpr UINT_PTR kTimerTaskbar = 3;
 constexpr wchar_t kMainClassName[] = L"WindowOpacity.MainWindow";
+
+struct NearbyMenuSearch {
+    POINT pt{};
+    RECT best{};
+    long long bestDist = -1;
+};
+
+BOOL CALLBACK EnumMenuProc(HWND hwnd, LPARAM lParam) {
+    auto* search = reinterpret_cast<NearbyMenuSearch*>(lParam);
+    if (!search || !IsWindowVisible(hwnd)) return TRUE;
+    wchar_t cls[64] = {};
+    const int len = GetClassNameW(hwnd, cls, 64);
+    if (len <= 0 || lstrcmpW(cls, L"#32768") != 0) return TRUE;
+    RECT rc{};
+    if (!GetWindowRect(hwnd, &rc)) return TRUE;
+    if (rc.right - rc.left < 20 || rc.bottom - rc.top < 20) return TRUE;
+
+    long long dx = 0;
+    long long dy = 0;
+    if (search->pt.x < rc.left) dx = rc.left - search->pt.x;
+    else if (search->pt.x > rc.right) dx = search->pt.x - rc.right;
+    if (search->pt.y < rc.top) dy = rc.top - search->pt.y;
+    else if (search->pt.y > rc.bottom) dy = search->pt.y - rc.bottom;
+    const long long dist = dx * dx + dy * dy;
+    if (dist > 600LL * 600LL) return TRUE;
+    if (search->bestDist < 0 || dist < search->bestDist) {
+        search->bestDist = dist;
+        search->best = rc;
+    }
+    return TRUE;
+}
 
 std::atomic<HWND> g_eventTarget{nullptr};
 std::atomic<ULONGLONG> g_lastEventTick{0};
@@ -51,10 +84,20 @@ const wchar_t* MainWindow::ClassName() {
     return kMainClassName;
 }
 
-MainWindow::MainWindow(ConfigManager& config, WindowStateManager& state)
-    : config_(config), state_(state) {}
+MainWindow::MainWindow(ConfigManager& config, WindowStateManager& state, OpacityController& controller)
+    : config_(config), state_(state), controller_(controller) {}
 
 MainWindow::~MainWindow() {
+    if (taskbarResolveTimer_ && hwnd_) {
+        KillTimer(hwnd_, kTimerTaskbar);
+        taskbarResolveTimer_ = 0;
+    }
+    taskbarMonitor_.SetEnabled(false, nullptr);
+    if (popup_) {
+        popup_->Destroy();
+        delete popup_;
+        popup_ = nullptr;
+    }
     if (eventHookLifecycle_) {
         UnhookWinEvent(eventHookLifecycle_);
         eventHookLifecycle_ = nullptr;
@@ -229,6 +272,15 @@ bool MainWindow::OnCreate() {
     ApplyFonts();
     LayoutControls();
 
+    popup_ = new OpacityPopup(controller_, this);
+    if (!popup_->Create(instance_)) {
+        delete popup_;
+        popup_ = nullptr;
+    }
+    if (config_.Config().taskbarPopup.enabled && popup_) {
+        taskbarMonitor_.SetEnabled(true, hwnd_);
+    }
+
     // Lifecycle range: create / destroy / show / hide.
     eventHookLifecycle_ = SetWinEventHook(
         EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE,
@@ -254,9 +306,19 @@ bool MainWindow::OnCreate() {
 
 void MainWindow::OnDestroy() {
     g_eventTarget.store(nullptr);
+    if (taskbarResolveTimer_ && hwnd_) {
+        KillTimer(hwnd_, kTimerTaskbar);
+        taskbarResolveTimer_ = 0;
+    }
+    taskbarMonitor_.SetEnabled(false, nullptr);
+    if (popup_) {
+        popup_->Destroy();
+        delete popup_;
+        popup_ = nullptr;
+    }
     if (!exiting_) {
         if (config_.Config().restoreOnExit) {
-            state_.RestoreAll();
+            controller_.RestoreAllForExit();
         }
         config_.Save();
     }
@@ -290,8 +352,18 @@ void MainWindow::CloseApp() {
         KillTimer(hwnd_, kTimerSave);
         saveTimer_ = 0;
     }
+    if (taskbarResolveTimer_ && hwnd_) {
+        KillTimer(hwnd_, kTimerTaskbar);
+        taskbarResolveTimer_ = 0;
+    }
+    taskbarMonitor_.SetEnabled(false, nullptr);
+    if (popup_) {
+        popup_->Destroy();
+        delete popup_;
+        popup_ = nullptr;
+    }
     if (config_.Config().restoreOnExit) {
-        state_.RestoreAll();
+        controller_.RestoreAllForExit();
     }
     config_.Save();
     if (list_) {
@@ -351,15 +423,16 @@ void MainWindow::LayoutControls() {
     InvalidateRect(hwnd_, nullptr, TRUE);
 }
 
-SavedWindowConfig MainWindow::MakeSavedConfig(const RowData& data) const {
-    SavedWindowConfig entry;
-    entry.key = data.IdentityKey();
-    entry.processName = data.processName;
-    entry.processPath = data.processPath;
-    entry.className = data.className;
-    entry.title = data.title;
-    entry.opacity = data.percent;
-    return entry;
+WindowTarget MainWindow::TargetFromRowData(const RowData& data) {
+    WindowTarget target;
+    target.hwnd = data.hwnd;
+    target.pid = data.pid;
+    target.startTime = data.startTime;
+    target.processPath = data.processPath;
+    target.processName = data.processName;
+    target.className = data.className;
+    target.title = data.title;
+    return target;
 }
 
 void MainWindow::UpdateStats() {
@@ -404,11 +477,10 @@ void MainWindow::PerformScan() {
         if (saved >= 100 && !d.originallyLayered) continue;
         if (d.needsAdmin) continue;
 
-        const ApplyResult res = state_.ApplyOpacity(d.hwnd, d.pid, d.startTime, saved);
-        if (res.status == ApplyStatus::Ok) {
-            d.modified = state_.IsModified(d.hwnd, d.pid, d.startTime);
-            const int applied = state_.GetAppliedPercent(d.hwnd, d.pid, d.startTime);
-            d.percent = applied >= 0 ? applied : saved;
+        const ControlResult res = controller_.Apply(TargetFromRowData(d), saved);
+        if (res.status == ApplyStatus::Ok || res.status == ApplyStatus::Restored) {
+            d.modified = res.modified;
+            d.percent = res.percent;
             if (!res.lossy) d.error.clear();
             row->RefreshFromData();
         } else if (res.status == ApplyStatus::WindowGone) {
@@ -425,21 +497,11 @@ void MainWindow::PerformScan() {
 void MainWindow::OnRowOpacityChanged(WindowRow* row, int percent) {
     if (!row) return;
     RowData& d = row->MutableData();
-    const ApplyResult res = state_.ApplyOpacity(d.hwnd, d.pid, d.startTime, percent);
+    const ControlResult res = controller_.Apply(TargetFromRowData(d), percent);
 
     if (res.status == ApplyStatus::Ok || res.status == ApplyStatus::Restored) {
-        d.modified = state_.IsModified(d.hwnd, d.pid, d.startTime);
-        if (res.status == ApplyStatus::Restored) {
-            d.percent = 100;
-        } else {
-            const int applied = state_.GetAppliedPercent(d.hwnd, d.pid, d.startTime);
-            d.percent = applied >= 0 ? applied : percent;
-        }
-        if (d.modified) {
-            config_.SetWindowOpacity(MakeSavedConfig(d), d.percent);
-        } else {
-            config_.RemoveWindowOpacity(d.IdentityKey());
-        }
+        d.modified = res.modified;
+        d.percent = res.percent;
         if (!res.lossy) d.error.clear();
         row->RefreshFromData();
         UpdateStats();
@@ -448,15 +510,13 @@ void MainWindow::OnRowOpacityChanged(WindowRow* row, int percent) {
         d.error = res.message.empty() ? L"窗口已销毁或句柄已被复用" : res.message;
         d.modified = false;
         d.percent = 100;
-        config_.RemoveWindowOpacity(d.IdentityKey());
         row->RefreshFromData();
         UpdateStats();
         PostMessageW(hwnd_, WM_APP_WINDOW_EVENT, 0, 1);
     } else {
         d.error = res.message.empty() ? L"设置透明度失败" : res.message;
-        d.modified = state_.IsModified(d.hwnd, d.pid, d.startTime);
-        const int effective = state_.GetEffectivePercent(d.hwnd, d.pid, d.startTime);
-        d.percent = effective >= 0 ? effective : 100;
+        d.modified = res.modified;
+        d.percent = res.percent;
         row->RefreshFromData();
         UpdateStats();
     }
@@ -465,13 +525,12 @@ void MainWindow::OnRowOpacityChanged(WindowRow* row, int percent) {
 void MainWindow::OnRowRestoreRequested(WindowRow* row) {
     if (!row) return;
     RowData& d = row->MutableData();
-    const ApplyResult res = state_.RestoreWindow(d.hwnd, d.pid, d.startTime);
+    const ControlResult res = controller_.Restore(TargetFromRowData(d));
 
     if (res.status == ApplyStatus::Restored) {
-        d.modified = false;
-        d.percent = state_.ReadCurrentPercent(d.hwnd);
+        d.modified = res.modified;
+        d.percent = res.percent;
         d.error = res.lossy ? res.message : L"";
-        config_.RemoveWindowOpacity(d.IdentityKey());
         row->RefreshFromData();
         UpdateStats();
         RequestSaveConfig();
@@ -479,14 +538,14 @@ void MainWindow::OnRowRestoreRequested(WindowRow* row) {
         d.modified = false;
         d.percent = 100;
         d.error = res.message.empty() ? L"窗口已销毁或句柄已被复用" : res.message;
-        config_.RemoveWindowOpacity(d.IdentityKey());
         row->RefreshFromData();
         UpdateStats();
         RequestSaveConfig();
         PostMessageW(hwnd_, WM_APP_WINDOW_EVENT, 0, 1);
     } else {
         d.error = res.message.empty() ? L"恢复窗口透明度失败" : res.message;
-        d.modified = state_.IsModified(d.hwnd, d.pid, d.startTime);
+        d.modified = res.modified;
+        d.percent = res.percent;
         row->RefreshFromData();
     }
 }
@@ -499,23 +558,23 @@ void MainWindow::RestoreAllWindows() {
         RowData& d = row->MutableData();
         if (!d.modified) continue;
 
-        const ApplyResult res = state_.RestoreWindow(d.hwnd, d.pid, d.startTime);
+        const ControlResult res = controller_.Restore(TargetFromRowData(d));
         if (res.status == ApplyStatus::Restored) {
-            d.modified = false;
-            d.percent = state_.ReadCurrentPercent(d.hwnd);
+            d.modified = res.modified;
+            d.percent = res.percent;
             d.error = res.lossy ? res.message : L"";
-            config_.RemoveWindowOpacity(d.IdentityKey());
             row->RefreshFromData();
             anyChanged = true;
         } else if (res.status == ApplyStatus::WindowGone) {
             d.modified = false;
             d.percent = 100;
             d.error = res.message.empty() ? L"窗口已销毁或句柄已被复用" : res.message;
-            config_.RemoveWindowOpacity(d.IdentityKey());
             row->RefreshFromData();
             anyChanged = true;
         } else {
             d.error = res.message.empty() ? L"恢复窗口透明度失败" : res.message;
+            d.modified = res.modified;
+            d.percent = res.percent;
             row->RefreshFromData();
         }
     }
@@ -525,13 +584,41 @@ void MainWindow::RestoreAllWindows() {
     }
 }
 
+void MainWindow::OnPopupTargetChanged(HWND hwnd, DWORD pid, uint64_t startTime) {
+    if (!list_) return;
+    for (auto& up : list_->Rows()) {
+        RowData& d = up->MutableData();
+        if (d.hwnd != hwnd || d.pid != pid) continue;
+        if (startTime != 0 && d.startTime != 0 && d.startTime != startTime) continue;
+        d.modified = state_.IsModified(hwnd, pid, startTime);
+        const int effective = state_.GetEffectivePercent(hwnd, pid, startTime);
+        d.percent = effective >= 0 ? effective : 100;
+        d.error.clear();
+        up->RefreshFromData();
+    }
+    UpdateStats();
+}
+
+void MainWindow::OnPopupConfigChanged() {
+    RequestSaveConfig();
+}
+
 void MainWindow::OpenSettings() {
     const bool oldAuto = config_.Config().autoRefresh;
     const int oldInterval = config_.Config().refreshIntervalMs;
     const bool oldTray = config_.Config().trayEnabled;
+    const bool oldTaskbar = config_.Config().taskbarPopup.enabled;
+
+    if (popup_) {
+        popup_->Hide();
+        popup_->HideHint();
+    }
 
     SettingsDialog dialog;
-    if (!dialog.ShowModal(hwnd_, config_, dpi_)) return;
+    settingsOpen_ = true;
+    const bool accepted = dialog.ShowModal(hwnd_, config_, dpi_);
+    settingsOpen_ = false;
+    if (!accepted) return;
 
     const AppConfig& cfg = config_.Config();
     if (cfg.autoRefresh != oldAuto || cfg.refreshIntervalMs != oldInterval) {
@@ -551,7 +638,90 @@ void MainWindow::OpenSettings() {
             RemoveTrayIcon();
         }
     }
+    if (cfg.taskbarPopup.enabled != oldTaskbar) {
+        if (cfg.taskbarPopup.enabled && popup_) {
+            taskbarMonitor_.SetEnabled(true, hwnd_);
+        } else {
+            taskbarMonitor_.SetEnabled(false, hwnd_);
+            if (popup_) {
+                popup_->Hide();
+                popup_->HideHint();
+            }
+        }
+    }
     config_.Save();
+}
+
+void MainWindow::HandleTaskbarRightClick() {
+    if (!popup_ || exiting_ || settingsOpen_) return;
+    if (!config_.Config().taskbarPopup.enabled) return;
+
+    TaskbarClickInfo click;
+    if (!taskbarMonitor_.TakeRightClickInfo(click) || !click.valid) return;
+
+    const TaskbarHitInfo hit = TaskbarMonitor::HitTest(click);
+    if (!hit.onTaskbar || hit.inTrayZone) return;
+
+    pendingTaskbarClick_ = click;
+    pendingTaskbarHit_ = hit;
+    if (taskbarResolveTimer_) {
+        KillTimer(hwnd_, kTimerTaskbar);
+        taskbarResolveTimer_ = 0;
+    }
+    taskbarResolveTimer_ = SetTimer(hwnd_, kTimerTaskbar, 120, nullptr);
+}
+
+bool MainWindow::FindNearbyTaskbarMenu(POINT clickPoint, RECT& menuRect) const {
+    NearbyMenuSearch search;
+    search.pt = clickPoint;
+    EnumWindows(EnumMenuProc, reinterpret_cast<LPARAM>(&search));
+    if (search.bestDist < 0) return false;
+    menuRect = search.best;
+    return true;
+}
+
+void MainWindow::ResolveTaskbarPopup() {
+    if (!popup_ || exiting_) return;
+    if (!config_.Config().taskbarPopup.enabled) return;
+
+    const TaskbarClickInfo click = pendingTaskbarClick_;
+    const TaskbarHitInfo hit = pendingTaskbarHit_;
+    if (!hit.onTaskbar) return;
+
+    RECT menuRect{};
+    const bool hasMenu = FindNearbyTaskbarMenu(click.pt, menuRect);
+
+    TaskbarResolveContext ctx;
+    ctx.taskbarHwnd = hit.taskbarHwnd;
+    ctx.taskbarRect = hit.taskbarRect;
+    ctx.horizontal = hit.horizontal;
+    ctx.clickPoint = click.pt;
+    ctx.hasMenuRect = hasMenu;
+    ctx.menuRect = menuRect;
+
+    const ResolvedApp app = taskbarResolver_.Resolve(ctx);
+    const int dpi = theme::DpiForWindow(hit.taskbarHwnd);
+    if (!app.ok) {
+        popup_->Hide();
+        if (config_.Config().taskbarPopup.showFailureHint) {
+            popup_->ShowFailureHint(click.pt, app.failureReason, dpi);
+        }
+        return;
+    }
+    popup_->ShowForApp(app, click.pt, hasMenu, menuRect, config_.Config().taskbarPopup, dpi);
+}
+
+void MainWindow::HandleGlobalMouseDown() {
+    if (!popup_) return;
+    POINT pt{};
+    if (!taskbarMonitor_.TakeMouseDownPoint(pt)) return;
+    if (popup_->IsHintVisible()) {
+        popup_->HideHint();
+    }
+    if (popup_->IsVisible() && config_.Config().taskbarPopup.autoClose &&
+        !popup_->IsPointInside(pt)) {
+        popup_->Hide();
+    }
 }
 
 void MainWindow::RequestSaveConfig() {
@@ -643,6 +813,9 @@ bool MainWindow::PreTranslate(MSG& msg) {
             SendMessageW(list_->Hwnd(), WM_MOUSEWHEEL, msg.wParam, msg.lParam);
             return true;
         }
+    }
+    if (popup_ && popup_->PreTranslateWheel(msg)) {
+        return true;
     }
     return false;
 }
@@ -740,6 +913,12 @@ LRESULT MainWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 saveTimer_ = 0;
             }
             config_.Save();
+        } else if (wp == kTimerTaskbar) {
+            if (taskbarResolveTimer_) {
+                KillTimer(hwnd, kTimerTaskbar);
+                taskbarResolveTimer_ = 0;
+            }
+            ResolveTaskbarPopup();
         }
         return 0;
     case WM_COMMAND: {
@@ -794,6 +973,18 @@ LRESULT MainWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_WINDOW_EVENT:
         if (lp == 1 || config_.Config().autoRefresh) {
             PerformScan();
+        }
+        return 0;
+    case WM_APP_TASKBAR_RCLICK:
+        HandleTaskbarRightClick();
+        return 0;
+    case WM_APP_GLOBAL_MOUSEDOWN:
+        HandleGlobalMouseDown();
+        return 0;
+    case WM_APP_GLOBAL_ESCAPE:
+        if (popup_) {
+            popup_->Hide();
+            popup_->HideHint();
         }
         return 0;
     case WM_CLOSE:

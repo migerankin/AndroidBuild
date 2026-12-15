@@ -2,8 +2,11 @@
 
 #include <dwmapi.h>
 #include <tlhelp32.h>
+#include <winver.h>
 
+#include <cstdio>
 #include <cwctype>
+#include <vector>
 
 namespace utils {
 
@@ -248,6 +251,39 @@ bool SetRunAtStartup(bool enable) {
     }
     RegCloseKey(key);
     return ok;
+}
+
+std::wstring GetFileDescription(const std::wstring& path) {
+    if (path.empty()) return L"";
+    DWORD dummy = 0;
+    const DWORD size = GetFileVersionInfoSizeW(path.c_str(), &dummy);
+    if (size == 0) return L"";
+    std::vector<BYTE> data(size, 0);
+    if (!GetFileVersionInfoW(path.c_str(), 0, size, data.data())) return L"";
+
+    struct LangAndCodePage {
+        WORD language;
+        WORD codePage;
+    };
+    LangAndCodePage* translate = nullptr;
+    UINT translateSize = 0;
+    if (!VerQueryValueW(data.data(), L"\\VarFileInfo\\Translation",
+                        reinterpret_cast<LPVOID*>(&translate), &translateSize) ||
+        !translate || translateSize < sizeof(LangAndCodePage)) {
+        return L"";
+    }
+
+    wchar_t subBlock[128] = {};
+    swprintf_s(subBlock, L"\\StringFileInfo\\%04x%04x\\FileDescription",
+               translate[0].language, translate[0].codePage);
+    wchar_t* description = nullptr;
+    UINT length = 0;
+    if (!VerQueryValueW(data.data(), subBlock,
+                        reinterpret_cast<LPVOID*>(&description), &length) ||
+        !description || length == 0) {
+        return L"";
+    }
+    return std::wstring(description, length > 0 ? length - 1 : 0);
 }
 
 } // namespace utils

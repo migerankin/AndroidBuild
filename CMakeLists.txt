@@ -31,8 +31,12 @@ set(PROJECT_SOURCES
     src/Utils.cpp
     src/WindowEnumerator.cpp
     src/WindowStateManager.cpp
+    src/OpacityController.cpp
     src/ConfigManager.cpp
     src/Theme.cpp
+    src/TaskbarMonitor.cpp
+    src/TaskbarAppResolver.cpp
+    src/OpacityPopup.cpp
     src/Controls/FlatButton.cpp
     src/Controls/WindowRow.cpp
     src/Controls/WindowListView.cpp
@@ -45,8 +49,12 @@ set(PROJECT_HEADERS
     src/Utils.h
     src/WindowEnumerator.h
     src/WindowStateManager.h
+    src/OpacityController.h
     src/ConfigManager.h
     src/Theme.h
+    src/TaskbarMonitor.h
+    src/TaskbarAppResolver.h
+    src/OpacityPopup.h
     src/Controls/FlatButton.h
     src/Controls/WindowRow.h
     src/Controls/WindowListView.h
@@ -81,8 +89,11 @@ target_link_libraries(WindowOpacity PRIVATE
     user32
     shell32
     ole32
+    oleaut32
+    uuid
     dwmapi
     shlwapi
+    version
     advapi32
 )
 

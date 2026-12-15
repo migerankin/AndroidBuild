@@ -37,7 +37,7 @@ bool SettingsDialog::ShowModal(HWND parent, ConfigManager& config, int dpi) {
     RegisterClass(GetModuleHandleW(nullptr));
 
     const int width = S(500);
-    const int height = S(410);
+    const int height = S(640);
     RECT parentRect{};
     GetWindowRect(parent, &parentRect);
     const int x = parentRect.left + ((parentRect.right - parentRect.left) - width) / 2;
@@ -138,12 +138,45 @@ void SettingsDialog::CreateControls() {
                                   L"\n部分窗口可能因权限、UWP 或 Layered 属性无法无损恢复，原因会显示在窗口中。";
     lblNote_ = createStatic(IDC_LBL_NOTE, noteText.c_str(), font_, SS_LEFT);
 
+    // Taskbar quick control settings
+    const TaskbarPopupConfig& tp = cfg.taskbarPopup;
+    lblTaskbarSection_ = createStatic(IDC_LBL_TASKBAR_SECTION, L"任务栏右键快捷控制", fontBold_, SS_LEFT | SS_CENTERIMAGE);
+    chkTaskbarEnabled_ = createCheck(IDC_CHK_TASKBAR_ENABLED, L"启用任务栏右键快捷控制", tp.enabled);
+    chkTaskbarAutoClose_ = createCheck(IDC_CHK_TASKBAR_AUTOCLOSE, L"点击面板外部时自动关闭浮动面板", tp.autoClose);
+    chkTaskbarShowPresets_ = createCheck(IDC_CHK_TASKBAR_SHOWPRESETS, L"在浮动面板中显示快捷透明度预设（25% / 50% / 75% / 100%）", tp.showPresets);
+    chkTaskbarShowHint_ = createCheck(IDC_CHK_TASKBAR_SHOWHINT, L"任务栏图标识别失败时显示提示", tp.showFailureHint);
+
+    positionValue_ = tp.position;
+    defaultPreset_ = tp.defaultPreset;
+
+    lblPosition_ = createStatic(IDC_LBL_POSITION, L"面板显示位置", font_, SS_LEFT | SS_CENTERIMAGE);
+    btnPosition_.Create(hwnd_, IDC_BTN_POSITION, L"", ButtonStyle::Secondary, dpi_);
+    btnPosition_.SetBackground(theme::kBg);
+    btnPosition_.SetFont(font_);
+    UpdatePositionButtonText();
+
+    lblPreset_ = createStatic(IDC_LBL_PRESET, L"默认透明度预设", font_, SS_LEFT | SS_CENTERIMAGE);
+    btnPreset_.Create(hwnd_, IDC_BTN_PRESET, L"", ButtonStyle::Secondary, dpi_);
+    btnPreset_.SetBackground(theme::kBg);
+    btnPreset_.SetFont(font_);
+    UpdatePresetButtonText();
+
     btnCancel_.Create(hwnd_, IDC_BTN_CANCEL, L"取消", ButtonStyle::Secondary, dpi_);
     btnCancel_.SetBackground(theme::kBg);
     btnCancel_.SetFont(font_);
     btnOk_.Create(hwnd_, IDC_BTN_OK, L"保存", ButtonStyle::Primary, dpi_);
     btnOk_.SetBackground(theme::kBg);
     btnOk_.SetFont(font_);
+}
+
+void SettingsDialog::UpdatePositionButtonText() {
+    const std::wstring text = (positionValue_ == L"near_menu") ? L"右键菜单附近" : L"鼠标附近";
+    if (btnPosition_.Hwnd()) btnPosition_.SetText(text);
+}
+
+void SettingsDialog::UpdatePresetButtonText() {
+    const std::wstring text = std::to_wstring(defaultPreset_) + L"%";
+    if (btnPreset_.Hwnd()) btnPreset_.SetText(text);
 }
 
 void SettingsDialog::Layout() {
@@ -155,26 +188,51 @@ void SettingsDialog::Layout() {
     if (w <= 0 || h <= 0) return;
 
     const int margin = S(24);
-    int y = S(20);
+    int y = S(18);
     const int contentW = w - margin * 2;
 
     if (chkAuto_) MoveWindow(chkAuto_, margin, y, contentW, S(24), TRUE);
-    y += S(42);
+    y += S(36);
 
     if (lblInterval_) MoveWindow(lblInterval_, margin, y, contentW - S(120), S(26), TRUE);
     if (editInterval_) MoveWindow(editInterval_, w - margin - S(100), y, S(100), S(26), TRUE);
-    y += S(40);
+    y += S(38);
 
     if (chkTray_) MoveWindow(chkTray_, margin, y, contentW, S(24), TRUE);
-    y += S(34);
+    y += S(30);
 
     if (chkRestore_) MoveWindow(chkRestore_, margin, y, contentW, S(24), TRUE);
-    y += S(34);
+    y += S(30);
 
     if (chkAutoStart_) MoveWindow(chkAutoStart_, margin, y, contentW, S(24), TRUE);
-    y += S(48);
+    y += S(38);
 
-    if (lblNote_) MoveWindow(lblNote_, margin, y, contentW, S(48), TRUE);
+    if (lblTaskbarSection_) MoveWindow(lblTaskbarSection_, margin, y, contentW, S(22), TRUE);
+    y += S(30);
+
+    if (chkTaskbarEnabled_) MoveWindow(chkTaskbarEnabled_, margin, y, contentW, S(24), TRUE);
+    y += S(30);
+
+    if (chkTaskbarAutoClose_) MoveWindow(chkTaskbarAutoClose_, margin, y, contentW, S(24), TRUE);
+    y += S(30);
+
+    if (chkTaskbarShowPresets_) MoveWindow(chkTaskbarShowPresets_, margin, y, contentW, S(24), TRUE);
+    y += S(30);
+
+    if (chkTaskbarShowHint_) MoveWindow(chkTaskbarShowHint_, margin, y, contentW, S(24), TRUE);
+    y += S(38);
+
+    const int optionW = S(180);
+    if (lblPosition_) MoveWindow(lblPosition_, margin, y, contentW - optionW - S(12), S(28), TRUE);
+    if (btnPosition_.Hwnd()) btnPosition_.Move(w - margin - optionW, y, optionW, S(28));
+    y += S(38);
+
+    if (lblPreset_) MoveWindow(lblPreset_, margin, y, contentW - optionW - S(12), S(28), TRUE);
+    if (btnPreset_.Hwnd()) btnPreset_.Move(w - margin - optionW, y, optionW, S(28));
+    y += S(40);
+
+    const int noteH = S(44);
+    if (lblNote_) MoveWindow(lblNote_, margin, y, contentW, noteH, TRUE);
 
     const int btnW = S(90);
     const int btnH = S(34);
@@ -184,7 +242,9 @@ void SettingsDialog::Layout() {
 }
 
 void SettingsDialog::FocusNextTabStop(bool reverse) {
-    HWND controls[] = {chkAuto_, editInterval_, chkTray_, chkRestore_, chkAutoStart_, btnCancel_.Hwnd(), btnOk_.Hwnd()};
+    HWND controls[] = {chkAuto_, editInterval_, chkTray_, chkRestore_, chkAutoStart_,
+                       chkTaskbarEnabled_, chkTaskbarAutoClose_, chkTaskbarShowPresets_, chkTaskbarShowHint_,
+                       btnPosition_.Hwnd(), btnPreset_.Hwnd(), btnCancel_.Hwnd(), btnOk_.Hwnd()};
     const int count = static_cast<int>(sizeof(controls) / sizeof(controls[0]));
     HWND focus = GetFocus();
     int index = -1;
@@ -223,6 +283,12 @@ void SettingsDialog::ApplyAndClose() {
     cfg.trayEnabled = chkTray_ && SendMessageW(chkTray_, BM_GETCHECK, 0, 0) == BST_CHECKED;
     cfg.restoreOnExit = chkRestore_ && SendMessageW(chkRestore_, BM_GETCHECK, 0, 0) == BST_CHECKED;
     cfg.autoStart = chkAutoStart_ && SendMessageW(chkAutoStart_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    cfg.taskbarPopup.enabled = chkTaskbarEnabled_ && SendMessageW(chkTaskbarEnabled_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    cfg.taskbarPopup.autoClose = chkTaskbarAutoClose_ && SendMessageW(chkTaskbarAutoClose_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    cfg.taskbarPopup.showPresets = chkTaskbarShowPresets_ && SendMessageW(chkTaskbarShowPresets_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    cfg.taskbarPopup.showFailureHint = chkTaskbarShowHint_ && SendMessageW(chkTaskbarShowHint_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    cfg.taskbarPopup.position = (positionValue_ == L"near_menu") ? L"near_menu" : L"near_cursor";
+    cfg.taskbarPopup.defaultPreset = defaultPreset_;
     if (!utils::SetRunAtStartup(cfg.autoStart)) {
         MessageBoxW(hwnd_, L"写入开机启动项（HKCU\\...\\Run）失败，请检查系统权限。",
                     L"设置", MB_OK | MB_ICONWARNING);
@@ -277,6 +343,19 @@ LRESULT SettingsDialog::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
             if (id == IDC_BTN_CANCEL) {
                 Cancel();
+                return 0;
+            }
+            if (id == IDC_BTN_POSITION) {
+                positionValue_ = (positionValue_ == L"near_menu") ? L"near_cursor" : L"near_menu";
+                UpdatePositionButtonText();
+                return 0;
+            }
+            if (id == IDC_BTN_PRESET) {
+                if (defaultPreset_ == 25) defaultPreset_ = 50;
+                else if (defaultPreset_ == 50) defaultPreset_ = 75;
+                else if (defaultPreset_ == 75) defaultPreset_ = 100;
+                else defaultPreset_ = 25;
+                UpdatePresetButtonText();
                 return 0;
             }
         }

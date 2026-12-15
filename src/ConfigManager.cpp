@@ -55,6 +55,22 @@ void ConfigManager::Load() {
         config_.restoreOnExit = j.value("restoreOnExit", true);
         config_.autoStart = j.value("autoStart", false);
 
+        if (j.contains("taskbar_popup") && j["taskbar_popup"].is_object()) {
+            const auto& tp = j["taskbar_popup"];
+            config_.taskbarPopup.enabled = tp.value("enabled", true);
+            config_.taskbarPopup.autoClose = tp.value("auto_close", true);
+            config_.taskbarPopup.showPresets = tp.value("show_presets", true);
+            config_.taskbarPopup.showFailureHint = tp.value("show_failure_hint", true);
+            config_.taskbarPopup.position = utils::Utf8ToWide(tp.value("position", std::string("near_cursor")));
+            if (config_.taskbarPopup.position != L"near_cursor" &&
+                config_.taskbarPopup.position != L"near_menu") {
+                config_.taskbarPopup.position = L"near_cursor";
+            }
+            int preset = tp.value("default_preset", 100);
+            if (preset != 25 && preset != 50 && preset != 75 && preset != 100) preset = 100;
+            config_.taskbarPopup.defaultPreset = preset;
+        }
+
         if (j.contains("windows") && j["windows"].is_array()) {
             for (const auto& item : j["windows"]) {
                 if (!item.is_object()) continue;
@@ -96,6 +112,15 @@ bool ConfigManager::Save() const {
         j["trayEnabled"] = config_.trayEnabled;
         j["restoreOnExit"] = config_.restoreOnExit;
         j["autoStart"] = config_.autoStart;
+
+        nlohmann::json tp;
+        tp["enabled"] = config_.taskbarPopup.enabled;
+        tp["auto_close"] = config_.taskbarPopup.autoClose;
+        tp["show_presets"] = config_.taskbarPopup.showPresets;
+        tp["position"] = utils::WideToUtf8(config_.taskbarPopup.position);
+        tp["show_failure_hint"] = config_.taskbarPopup.showFailureHint;
+        tp["default_preset"] = config_.taskbarPopup.defaultPreset;
+        j["taskbar_popup"] = tp;
 
         nlohmann::json arr = nlohmann::json::array();
         for (const auto& kv : config_.windows) {

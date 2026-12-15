@@ -12,12 +12,22 @@ struct SavedWindowConfig {
     int opacity = 100; // 0 - 100
 };
 
+struct TaskbarPopupConfig {
+    bool enabled = true;
+    bool autoClose = true;
+    bool showPresets = true;
+    bool showFailureHint = true;
+    std::wstring position = L"near_cursor"; // near_cursor | near_menu
+    int defaultPreset = 100;                 // 25 | 50 | 75 | 100
+};
+
 struct AppConfig {
     bool autoRefresh = true;
     int refreshIntervalMs = 2000;
     bool trayEnabled = true;
     bool restoreOnExit = true;
     bool autoStart = false;
+    TaskbarPopupConfig taskbarPopup;
     std::unordered_map<std::wstring, SavedWindowConfig> windows;
 };
 

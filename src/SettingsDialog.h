@@ -2,6 +2,8 @@
 
 #include <windows.h>
 
+#include <string>
+
 #include "ConfigManager.h"
 #include "Controls/FlatButton.h"
 
@@ -24,6 +26,8 @@ private:
     void FocusNextTabStop(bool reverse);
     void ApplyAndClose();
     void Cancel();
+    void UpdatePositionButtonText();
+    void UpdatePresetButtonText();
     int S(int value) const;
 
     HWND hwnd_ = nullptr;
@@ -39,6 +43,19 @@ private:
     HWND chkRestore_ = nullptr;
     HWND chkAutoStart_ = nullptr;
     HWND lblNote_ = nullptr;
+
+    HWND lblTaskbarSection_ = nullptr;
+    HWND chkTaskbarEnabled_ = nullptr;
+    HWND chkTaskbarAutoClose_ = nullptr;
+    HWND chkTaskbarShowPresets_ = nullptr;
+    HWND chkTaskbarShowHint_ = nullptr;
+    HWND lblPosition_ = nullptr;
+    FlatButton btnPosition_;
+    HWND lblPreset_ = nullptr;
+    FlatButton btnPreset_;
+    std::wstring positionValue_ = L"near_cursor";
+    int defaultPreset_ = 100;
+
     FlatButton btnOk_;
     FlatButton btnCancel_;
     bool accepted_ = false;

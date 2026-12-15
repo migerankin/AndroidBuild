@@ -56,6 +56,9 @@ BOOL CALLBACK EnumProc(HWND hwnd, LPARAM lParam) {
 
     const LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
     item.hasLayeredStyle = (exStyle & WS_EX_LAYERED) != 0;
+    item.isToolWindow = (exStyle & WS_EX_TOOLWINDOW) != 0;
+    item.isAppWindow = (exStyle & WS_EX_APPWINDOW) != 0;
+    item.hasOwner = GetWindow(hwnd, GW_OWNER) != nullptr;
     item.isShellWindow = IsShellWindowClass(item.className);
     item.isUWP = item.className == L"ApplicationFrameWindow" ||
                  item.className == L"Windows.UI.Core.CoreWindow" ||

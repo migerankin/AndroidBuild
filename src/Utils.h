@@ -32,4 +32,7 @@ std::wstring MakeWindowIdentityKey(const std::wstring& processPath,
 // HKCU\Software\Microsoft\Windows\CurrentVersion\Run
 bool SetRunAtStartup(bool enable);
 
+// FileDescription from version info, e.g. "Notepad" / "Google Chrome".
+std::wstring GetFileDescription(const std::wstring& path);
+
 } // namespace utils

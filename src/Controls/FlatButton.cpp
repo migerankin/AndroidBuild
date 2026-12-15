@@ -55,6 +55,12 @@ void FlatButton::SetText(const std::wstring& text) {
     }
 }
 
+void FlatButton::SetStyle(ButtonStyle style) {
+    if (style_ == style) return;
+    style_ = style;
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 void FlatButton::SetEnabled(bool enabled) {
     if (!hwnd_) return;
     if (enabled_ == enabled) return;
