@@ -1,0 +1,39 @@
+#pragma once
+
+#define IDI_APP_ICON 101
+
+// Window / control IDs
+enum ControlId : int {
+    IDC_STATIC_TITLE = 1000,
+    IDC_STATIC_SUBTITLE,
+    IDC_STATIC_STATS,
+    IDC_SEARCH_EDIT,
+    IDC_BTN_SETTINGS,
+    IDC_BTN_REFRESH,
+    IDC_BTN_RESTORE_ALL,
+    IDC_WINDOW_LIST,
+
+    IDC_ROW_TRACKBAR = 2000,
+    IDC_ROW_RESTORE,
+
+    IDC_CHK_AUTO_REFRESH = 3000,
+    IDC_LBL_INTERVAL,
+    IDC_EDIT_INTERVAL,
+    IDC_CHK_TRAY,
+    IDC_CHK_RESTORE_EXIT,
+    IDC_CHK_AUTOSTART,
+    IDC_LBL_NOTE,
+    IDC_BTN_OK,
+    IDC_BTN_CANCEL
+};
+
+// Tray menu command IDs
+enum : UINT {
+    IDM_TRAY_SHOW = 40001,
+    IDM_TRAY_RESTORE_ALL = 40002,
+    IDM_TRAY_EXIT = 40003
+};
+
+// Private window messages
+#define WM_APP_TRAY_ICON (WM_APP + 10)
+#define WM_APP_WINDOW_EVENT (WM_APP + 11)
