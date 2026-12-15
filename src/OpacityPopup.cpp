@@ -687,7 +687,7 @@ void LayoutPopup(PopupImpl* impl) {
     }
     if (impl->btnRestoreAll.Hwnd()) ShowWindow(impl->btnRestoreAll.Hwnd(), SW_SHOWNA);
 
-    HRGN region = CreateRoundRectRgn(0, 0, w + 1, h + 1, S(impl, 20), S(20));
+    HRGN region = CreateRoundRectRgn(0, 0, w + 1, h + 1, S(impl, 20), S(impl, 20));
     if (region) {
         if (!SetWindowRgn(impl->hwnd, region, TRUE)) {
             DeleteObject(region);
