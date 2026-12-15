@@ -88,5 +88,9 @@ target_link_libraries(WindowOpacity PRIVATE
 
 if(MSVC)
     target_compile_options(WindowOpacity PRIVATE /W4 /utf-8 /permissive- /EHsc /MP)
+    # Merge our manifest (common controls v6 + PerMonitorV2 DPI) into the linker-generated manifest.
+    target_link_options(WindowOpacity PRIVATE
+        "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/res/app.manifest"
+    )
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT WindowOpacity)
 endif()
